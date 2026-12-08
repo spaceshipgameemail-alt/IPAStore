@@ -20,9 +20,14 @@ apps = [{"name":"IPAStore","bundleIdentifier":"com.ipastore.app","developerName"
 seen = {"com.ipastore.app","thewonderofyou.feather"}
 for source in json.loads(pathlib.Path("catalog/sources.json").read_text()):
     req = urllib.request.Request(source["url"], headers={"User-Agent":"IPAStore catalog builder"})
-    with urllib.request.urlopen(req, timeout=20) as res:
-        if not res.url.startswith("https://"): raise ValueError("Non-HTTPS redirect")
-        data = json.load(res)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            if not res.url.startswith("https://"): raise ValueError("Non-HTTPS redirect")
+            data = json.load(res)
+        if not isinstance(data,dict): raise ValueError("Invalid source")
+    except (OSError, ValueError) as exc:
+        print(f"Skipping unavailable developer feed: {source['url']} ({type(exc).__name__})")
+        continue
     for app in data.get("apps",[]):
         bundle = str(app.get("bundleIdentifier","")).lower()
         if not bundle or bundle in seen or app.get("name") not in source["names"] or app.get("marketplaceID"): continue
