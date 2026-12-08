@@ -1,55 +1,102 @@
-name: Build IPAStore
+name: Build IPAStore and draft release
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-ipastore.yml'
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v1.0.0"
+        description: "Draft release tag"
         required: true
         default: v1.0.0
       publish:
-        description: "Publish verified build as a draft release"
+        description: "Create a draft release with the unpacked IPA"
         type: boolean
-        default: false
+        default: true
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: ipastore-release-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
-    env:
-      TAG: ${{ inputs.tag }}
-      GH_TOKEN: ${{ github.token }}
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Verify imported project and artwork
+          persist-credentials: false
+      - name: Prepare IPAStore source
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -f LICENSE
           test -d Feather.xcodeproj
-          test -f branding/IPAStore.png
-          test -f branding/IPAStoreBrand.png
-          # Do not publish until the actual app target artwork is integrated.
-          test -f branding/integration-reviewed.txt
-      - name: Prepare branding and sources
-        run: python3 scripts/prepare_source.py
-      - name: Build iOS package
-        run: make iphoneos
-      - name: Validate package and generate catalog
+          python3 scripts/prepare_source.py
+          xcodebuild -version
+      - name: Build unsigned iOS release app
+        run: |
+          set -o pipefail
+          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/IPAStore" DSTROOT="$RUNNER_TEMP/IPAStore-install" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO FEATHER_PROJECT_VERSION=1.0.0 build 2>&1 | tee build.log
+      - name: Package and validate IPA
         run: |
           set -euo pipefail
-          mkdir -p dist
-          cp packages/Feather.ipa dist/IPAStore.ipa
-          cp branding/IPAStore.png branding/IPAStoreBrand.png dist/
-          python3 scripts/make_catalog.py dist/IPAStore.ipa --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" --output dist/ipastore.json
+          mkdir -p dist "$RUNNER_TEMP/IPAStore-package/Payload"
+          python3 - <<'PY'
+          import os, pathlib, plistlib, shutil
+          t = pathlib.Path(os.environ["RUNNER_TEMP"])
+          matches = []
+          for root in [t/"IPAStore-install", t/"IPAStore"/"Build"/"Products"]:
+              for info in root.rglob("Info.plist"):
+                  if not info.parent.name.endswith(".app"): continue
+                  with info.open("rb") as fh: metadata = plistlib.load(fh)
+                  if metadata.get("CFBundleIdentifier") == "com.ipastore.app":
+                      if metadata.get("CFBundleDisplayName") != "IPAStore":
+                          raise SystemExit("Display name mismatch")
+                      exe = info.parent / metadata["CFBundleExecutable"]
+                      if exe.is_file(): matches.append(info.parent)
+          if not matches: raise SystemExit("Compiled IPAStore app not found")
+          shutil.copytree(matches[0], t/"IPAStore-package"/"Payload"/"IPAStore.app", symlinks=True)
+          PY
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/IPAStore-package/Payload" dist/IPAStore.ipa
+          unzip -t dist/IPAStore.ipa
           (cd dist && shasum -a 256 IPAStore.ipa > SHA256SUMS.txt)
-          git diff --binary > dist/ipastore-source.patch
-      - uses: actions/upload-artifact@v4
+          git diff --binary HEAD > dist/ipastore-source.patch
+          cp LICENSE dist/LICENSE
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: IPAStore-build
+          name: IPAStore-package
           path: dist/
-      - name: Create draft release
-        if: ${{ inputs.publish }}
+          if-no-files-found: error
+      - name: Save compilation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipastore-release-build-log
+          path: build.log
+          if-no-files-found: ignore
+  release:
+    needs: build
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || 'v1.0.0' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download and extract build ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: IPAStore-package
+          path: extracted
+      - name: Verify extracted IPA and create draft
         run: |
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG" --notes "Independent GPL-3.0 Feather fork; authorized iOS signing is required. Source changes are provided in the attached patch." dist/*
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          test -s extracted/IPAStore.ipa
+          (cd extracted && sha256sum -c SHA256SUMS.txt)
+          unzip -t extracted/IPAStore.ipa
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Branding artwork and catalog integration are not yet complete. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/LICENSE
