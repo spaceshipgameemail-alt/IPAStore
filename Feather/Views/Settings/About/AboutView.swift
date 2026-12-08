@@ -50,7 +50,12 @@ struct AboutView: View {
 			.frame(maxWidth: .infinity)
 			.listRowBackground(EmptyView())
 			
-			NBSection(.localized("Credits")) {
+			Section("IPAStore Developers") {
+				_credit(name: "IPAStore", desc: "Project maintainer and development", github: "spaceshipgameemail-alt")
+				Link("All IPAStore contributors", destination: URL(string: "https://github.com/spaceshipgameemail-alt/IPAStore/graphs/contributors")!)
+			}
+			
+			Section("Original Feather developers") {
 				ForEach(_credits, id: \.github) { credit in
 					_credit(name: credit.name, desc: credit.desc, github: credit.github)
 				}
@@ -58,7 +63,7 @@ struct AboutView: View {
 			}
 			
 			Section("IPAStore") {
-				Text("Based on Feather, licensed under GPL-3.0. Original developers are credited above.")
+				Text("IPAStore is an independent fork of Feather, licensed under GPL-3.0. The IPAStore maintainers and original Feather contributors are credited separately.")
 				Link("IPAStore source code", destination: URL(string: "https://github.com/spaceshipgameemail-alt/IPAStore")!)
 			}
 		}
