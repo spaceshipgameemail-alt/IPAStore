@@ -8,6 +8,7 @@ on:
       - 'Feather.xcodeproj/**'
       - 'Feather.xcconfig'
       - 'scripts/prepare_source.py'
+      - 'scripts/brand_assets.py'
   workflow_dispatch:
     inputs:
       runner:
@@ -52,6 +53,11 @@ jobs:
           test -f LICENSE
       - name: Apply initial IPAStore changes
         run: python3 scripts/prepare_source.py
+      - name: Generate IPAStore artwork
+        run: |
+          python3 -m venv "$RUNNER_TEMP/brand-venv"
+          "$RUNNER_TEMP/brand-venv/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/brand-venv/bin/python" scripts/brand_assets.py
       - name: Compile iOS app without signing
         run: |
           set -o pipefail
