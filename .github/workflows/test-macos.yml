@@ -9,11 +9,35 @@ on:
       - 'Feather.xcconfig'
       - 'scripts/prepare_source.py'
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner architecture
+        type: choice
+        options: [macos-26-intel, macos-26]
+        default: macos-26-intel
 permissions:
   contents: read
+concurrency:
+  group: ipastore-compile-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate source and scripts
+        run: |
+          test -f LICENSE
+          test -d Feather.xcodeproj
+          python3 -m py_compile scripts/prepare_source.py scripts/make_catalog.py
+          python3 -m json.tool catalog/sources.json >/dev/null
+          python3 scripts/prepare_source.py
   compile:
-    runs-on: macos-26
+    needs: preflight
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
