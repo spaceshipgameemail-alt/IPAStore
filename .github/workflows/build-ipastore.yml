@@ -1,0 +1,55 @@
+name: Build IPAStore
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v1.0.0"
+        required: true
+        default: v1.0.0
+      publish:
+        description: "Publish verified build as a draft release"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify imported project and artwork
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -f LICENSE
+          test -d Feather.xcodeproj
+          test -f branding/IPAStore.png
+          test -f branding/IPAStoreBrand.png
+          # Do not publish until the actual app target artwork is integrated.
+          test -f branding/integration-reviewed.txt
+      - name: Prepare branding and sources
+        run: python3 scripts/prepare_source.py
+      - name: Build iOS package
+        run: make iphoneos
+      - name: Validate package and generate catalog
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp packages/Feather.ipa dist/IPAStore.ipa
+          cp branding/IPAStore.png branding/IPAStoreBrand.png dist/
+          python3 scripts/make_catalog.py dist/IPAStore.ipa --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" --output dist/ipastore.json
+          (cd dist && shasum -a 256 IPAStore.ipa > SHA256SUMS.txt)
+          git diff --binary > dist/ipastore-source.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IPAStore-build
+          path: dist/
+      - name: Create draft release
+        if: ${{ inputs.publish }}
+        run: |
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG" --notes "Independent GPL-3.0 Feather fork; authorized iOS signing is required. Source changes are provided in the attached patch." dist/*
