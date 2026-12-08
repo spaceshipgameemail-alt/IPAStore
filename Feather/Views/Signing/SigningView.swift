@@ -201,9 +201,11 @@ extension SigningView {
 					)
 				}
 			} else {
-				Text(.localized("No Certificate"))
-					.font(.footnote)
-					.foregroundColor(.disabled())
+				NavigationLink {
+					CertificatesView(selectedCert: $_temporaryCertificate)
+				} label: {
+					Label("Select a valid certificate", systemImage: "checkmark.seal")
+				}
 			}
 		}
 	}
@@ -285,10 +287,9 @@ extension SigningView {
 			icon: appIcon,
 			certificate: _selectedCert()
 		) { error in
+			_isSigning = false
 			if let error {
-				let ok = UIAlertAction(title: .localized("Dismiss"), style: .cancel) { _ in
-					dismiss()
-				}
+				let ok = UIAlertAction(title: .localized("Dismiss"), style: .cancel) { _ in }
 				
 				UIAlertController.showAlert(
 					title: "Error",
