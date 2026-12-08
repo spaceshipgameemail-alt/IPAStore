@@ -9,7 +9,7 @@ on:
       tag:
         description: "Draft release tag"
         required: true
-        default: v1.0.3
+        default: v1.0.4
       publish:
         description: "Create a draft release with the unpacked IPA"
         type: boolean
@@ -24,7 +24,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 45
     env:
-      TAG: ${{ inputs.tag || 'v1.0.3' }}
+      TAG: ${{ inputs.tag || 'v1.0.4' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -101,7 +101,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag || 'v1.0.3' }}
+      TAG: ${{ inputs.tag || 'v1.0.4' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download and extract build ZIP
