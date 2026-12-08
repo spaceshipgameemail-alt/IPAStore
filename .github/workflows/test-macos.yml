@@ -1,0 +1,41 @@
+name: IPAStore macOS compile test
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/test-macos.yml'
+      - 'Feather/**'
+      - 'Feather.xcodeproj/**'
+      - 'Feather.xcconfig'
+      - 'scripts/prepare_source.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check Xcode and imported source
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          test -d Feather.xcodeproj
+          test -f LICENSE
+      - name: Apply initial IPAStore changes
+        run: python3 scripts/prepare_source.py
+      - name: Compile iOS app without signing
+        run: |
+          set -o pipefail
+          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/IPAStore" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log
+      - name: Save compilation log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipastore-macos-build-log
+          path: build.log
+          if-no-files-found: ignore
