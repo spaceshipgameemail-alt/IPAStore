@@ -15,9 +15,7 @@ struct InstallPreviewView: View {
 	@Environment(\.dismiss) var dismiss
 
 	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
-	@State private var showOTAConsent = false
-	@State private var otaToken = ""
-	@AppStorage("IPAStore.otaURL") private var otaURL = ""
+	@State private var installer: ServerInstaller?
 	@State private var progressTask: Task<Void, Never>?
 	
 	var app: AppInfoPresentable
@@ -51,16 +49,19 @@ struct InstallPreviewView: View {
 		.background(Color(UIColor.secondarySystemBackground))
 		.cornerRadius(cornerRadius)
 		.padding()
-		.alert("IPAStore OTA", isPresented: $showOTAConsent) {
-			TextField("HTTPS server URL", text: $otaURL)
-			SecureField("OTA access token", text: $otaToken)
-			Button("Upload and install") { _install() }
-			Button("Cancel", role: .cancel) { dismiss() }
-		} message: {
-			Text("Your signed IPA will be uploaded to your configured server and temporarily available to anyone with its private link. Use only apps you are authorized to distribute. Signing certificates and passwords are not uploaded.")
+		.onReceive(viewModel.$status) { status in
+			if case .installing = status, progressTask == nil, let identifier = app.identifier {
+				progressTask = startInstallProgressPolling(bundleID: identifier, viewModel: viewModel)
+			}
+			switch status {
+			case .completed, .broken(_):
+				progressTask?.cancel()
+				progressTask = nil
+			default: break
+			}
 		}
-		.onAppear { if isSharing { _install() } else { showOTAConsent = true } }
-		
+		.onAppear(perform: _install)
+
 		#if !targetEnvironment(macCatalyst)
 		.onAppear {
 			BackgroundAudioManager.shared.start()
@@ -70,6 +71,7 @@ struct InstallPreviewView: View {
 		.onDisappear {
 			progressTask?.cancel()
 			progressTask = nil
+			installer = nil
 			
 			#if !targetEnvironment(macCatalyst)
 			BackgroundAudioManager.shared.stop()
@@ -120,15 +122,17 @@ struct InstallPreviewView: View {
 				let packageUrl = try await handler.archive()
 				
 				if await !isSharing {
-					let endpoint = try await uploadForOTA(packageUrl)
-					await MainActor.run {
-						otaToken = ""
-						viewModel.status = .installing
-						UIApplication.shared.open(endpoint)
-					}
-					if let identifier = await app.identifier {
-						let task = await startInstallProgressPolling(bundleID: identifier, viewModel: viewModel)
-						await MainActor.run { progressTask = task }
+					try await MainActor.run {
+						let local = try ServerInstaller(app: app, viewModel: viewModel)
+						local.packageUrl = packageUrl
+						installer = local
+						guard let endpoint = URL(string: local.iTunesLink) else { throw URLError(.badURL) }
+						viewModel.status = .ready
+						UIApplication.shared.open(endpoint) { accepted in
+							if !accepted {
+								viewModel.status = .broken(NSError(domain: "IPAStore", code: 4, userInfo: [NSLocalizedDescriptionKey: "iOS could not open the installation request."]))
+							}
+						}
 					}
 				} else {
 					let package = try await handler.moveToArchive(packageUrl, shouldOpen: !_useShareSheet)
@@ -163,35 +167,6 @@ struct InstallPreviewView: View {
 		}
 	}
 	
-	@MainActor
-	private func uploadForOTA(_ file: URL) async throws -> URL {
-		struct Reply: Decodable { let manifestURL: URL }
-		guard let base = URL(string: otaURL.trimmingCharacters(in: .whitespacesAndNewlines)),
-			base.scheme == "https", base.host != nil, base.user == nil, base.password == nil,
-			!otaToken.isEmpty else {
-			throw NSError(domain: "IPAStore OTA", code: 1, userInfo: [NSLocalizedDescriptionKey: "Set your HTTPS OTA server and access token."])
-		}
-		var request = URLRequest(url: base.appendingPathComponent("v1/packages"))
-		request.httpMethod = "POST"
-		request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-		request.setValue("Bearer " + otaToken, forHTTPHeaderField: "Authorization")
-		request.timeoutInterval = 180
-		let (data, response) = try await URLSession.shared.upload(for: request, fromFile: file)
-		guard let http = response as? HTTPURLResponse, http.statusCode == 201 else {
-			throw NSError(domain: "IPAStore OTA", code: 2, userInfo: [NSLocalizedDescriptionKey: "Server rejected the upload. Verify token, package size and authorized signature."])
-		}
-		let reply = try JSONDecoder().decode(Reply.self, from: data)
-		guard reply.manifestURL.scheme == "https", reply.manifestURL.host == base.host else {
-			throw NSError(domain: "IPAStore OTA", code: 3, userInfo: [NSLocalizedDescriptionKey: "Invalid manifest URL."])
-		}
-		var components = URLComponents()
-		components.scheme = "itms-services"
-		components.host = ""
-		components.queryItems = [URLQueryItem(name: "action", value: "download-manifest"), URLQueryItem(name: "url", value: reply.manifestURL.absoluteString)]
-		guard let result = components.url else { throw URLError(.badURL) }
-		return result
-	}
-
 	private func startInstallProgressPolling(
 		bundleID: String,
 		viewModel: InstallerStatusViewModel
