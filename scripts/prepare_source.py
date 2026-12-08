@@ -22,3 +22,26 @@ source = "Feather/Views/Sources/SourcesAddView.swift"
 anchor = '"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",'
 replace(source, anchor, anchor + '\n\t\t"https://github.com/spaceshipgameemail-alt/IPAStore/releases/latest/download/ipastore.json",\n\t\t"https://dl.yattee.stream/altstore.json",')
 print("Initial name, bundle ID, source list and catalog filter updated. Artwork and remaining localization review still required.")
+
+# Replace visible brand names in localized string values while preserving lookup keys,
+# upstream repository URLs, attribution, and technical identifiers.
+import re
+catalog = Path("Feather/Resources/Localizable.xcstrings")
+data = json.loads(catalog.read_text())
+def branded(value):
+    if not isinstance(value,str) or "http" in value or "GPL" in value or "copyright" in value.lower(): return value
+    return re.sub(r"\bFeather\b","IPAStore",value)
+def update_values(obj):
+    if isinstance(obj,dict):
+        for k,v in obj.items():
+            if k=="value" and isinstance(v,str): obj[k]=branded(v)
+            else: update_values(v)
+    elif isinstance(obj,list):
+        for v in obj: update_values(v)
+for key, item in data.get("strings",{}).items():
+    update_values(item)
+    new=branded(key)
+    if new!=key:
+        item.setdefault("localizations",{}).setdefault("en",{})["stringUnit"]={"state":"translated","value":new}
+catalog.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n")
+print("Localized IPAStore display names updated; original source references and licenses retained.")
