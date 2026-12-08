@@ -28,6 +28,8 @@ struct ExtendedTabbarView: View {
 			ForEach(TabEnum.defaultTabs, id: \.hashValue) { tab in
 				Tab(tab.title, systemImage: tab.icon) {
 					TabEnum.view(for: tab)
+						.toolbarBackground(Color(red: 0.83, green: 0.62, blue: 0.19).opacity(0.20), for: .tabBar)
+						.toolbarBackground(.visible, for: .tabBar)
 				}
 			}
 			
@@ -72,6 +74,7 @@ struct ExtendedTabbarView: View {
 			.hidden(horizontalSizeClass == .compact)
 		}
 		.tabViewStyle(.sidebarAdaptable)
+		.tint(Color(red: 0.83, green: 0.62, blue: 0.19))
 		.tabViewCustomization($customization)
 		.sheet(isPresented: $_isAddingPresenting) {
 			SourcesAddView()
