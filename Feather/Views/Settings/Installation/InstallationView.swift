@@ -2,16 +2,22 @@ import SwiftUI
 import NimbleViews
 
 struct InstallationView: View {
-    @AppStorage("IPAStore.otaURL") private var otaURL = ""
     var body: some View {
         NBList(.localized("Installation")) {
-            Section("IPAStore OTA") {
-                TextField("HTTPS server URL", text: $otaURL)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Text("Install authorized signed apps through your own HTTPS OTA service. An upload token is requested at installation time.")
+            Section("IPAStore Local") {
+                Label("On-device installation", systemImage: "iphone")
+                Text("Signed apps are installed through the local HTTPS server. No external server address or upload token is required.")
                     .foregroundStyle(.secondary)
+                Button(.localized("Update SSL Certificates"), systemImage: "arrow.down.doc") {
+                    FR.downloadSSLCertificates(from: "https://backloop.dev/pack.json") { success in
+                        DispatchQueue.main.async {
+                            UIAlertController.showAlertWithOk(
+                                title: .localized("SSL Certificates"),
+                                message: success ? .localized("Certificates updated successfully.") : .localized("Failed to download, check your internet connection and try again.")
+                            )
+                        }
+                    }
+                }
             }
         }
     }
