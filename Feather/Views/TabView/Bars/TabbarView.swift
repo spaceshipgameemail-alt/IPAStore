@@ -18,7 +18,10 @@ struct TabbarView: View {
 						Label(tab.title, systemImage: tab.icon)
 					}
 					.tag(tab)
+					.toolbarBackground(Color(red: 0.83, green: 0.62, blue: 0.19).opacity(0.20), for: .tabBar)
+					.toolbarBackground(.visible, for: .tabBar)
 			}
 		}
+		.tint(Color(red: 0.83, green: 0.62, blue: 0.19))
 	}
 }
