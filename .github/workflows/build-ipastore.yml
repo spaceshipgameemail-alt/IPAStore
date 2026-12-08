@@ -9,7 +9,7 @@ on:
       tag:
         description: "Draft release tag"
         required: true
-        default: v1.0.0
+        default: v1.0.1
       publish:
         description: "Create a draft release with the unpacked IPA"
         type: boolean
@@ -35,10 +35,15 @@ jobs:
           test -d Feather.xcodeproj
           python3 scripts/prepare_source.py
           xcodebuild -version
+      - name: Generate IPAStore artwork
+        run: |
+          python3 -m venv "$RUNNER_TEMP/brand-venv"
+          "$RUNNER_TEMP/brand-venv/bin/pip" install Pillow==11.3.0
+          "$RUNNER_TEMP/brand-venv/bin/python" scripts/brand_assets.py
       - name: Build unsigned iOS release app
         run: |
           set -o pipefail
-          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/IPAStore" DSTROOT="$RUNNER_TEMP/IPAStore-install" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO FEATHER_PROJECT_VERSION=1.0.0 build 2>&1 | tee build.log
+          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/IPAStore" DSTROOT="$RUNNER_TEMP/IPAStore-install" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO FEATHER_PROJECT_VERSION=1.0.1 build 2>&1 | tee build.log
       - name: Package and validate IPA
         run: |
           set -euo pipefail
@@ -62,8 +67,11 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/IPAStore-package/Payload" dist/IPAStore.ipa
           unzip -t dist/IPAStore.ipa
           (cd dist && shasum -a 256 IPAStore.ipa > SHA256SUMS.txt)
+          git add -N branding
           git diff --binary HEAD > dist/ipastore-source.patch
           cp LICENSE dist/LICENSE
+          cp branding/IPAStore.png branding/IPAStoreBrand.png dist/
+          python3 scripts/make_catalog.py dist/IPAStore.ipa --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v1.0.1" --output dist/ipastore.json
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
@@ -84,7 +92,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag || 'v1.0.0' }}
+      TAG: ${{ inputs.tag || 'v1.0.1' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download and extract build ZIP
@@ -99,4 +107,4 @@ jobs:
           test -s extracted/IPAStore.ipa
           (cd extracted && sha256sum -c SHA256SUMS.txt)
           unzip -t extracted/IPAStore.ipa
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Branding artwork and catalog integration are not yet complete. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/LICENSE
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Includes IPAStore artwork and configurable HTTPS OTA client; OTA deployment and on-device installation require verification. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/LICENSE extracted/IPAStore.png extracted/IPAStoreBrand.png extracted/ipastore.json
