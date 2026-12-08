@@ -9,7 +9,7 @@ on:
       tag:
         description: "Draft release tag"
         required: true
-        default: v1.0.2
+        default: v1.0.3
       publish:
         description: "Create a draft release with the unpacked IPA"
         type: boolean
@@ -24,7 +24,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 45
     env:
-      TAG: ${{ inputs.tag || 'v1.0.2' }}
+      TAG: ${{ inputs.tag || 'v1.0.3' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,6 +67,12 @@ jobs:
           if not matches: raise SystemExit("Compiled IPAStore app not found")
           shutil.copytree(matches[0], t/"IPAStore-package"/"Payload"/"IPAStore.app", symlinks=True)
           PY
+          # Use the upstream project's intentionally public local TLS kit, not an Apple signing identity.
+          make deps
+          for name in server.crt server.pem commonName.txt; do
+            test -s "deps/$name"
+            cp "deps/$name" "$RUNNER_TEMP/IPAStore-package/Payload/IPAStore.app/$name"
+          done
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/IPAStore-package/Payload" dist/IPAStore.ipa
           unzip -t dist/IPAStore.ipa
           (cd dist && shasum -a 256 IPAStore.ipa > SHA256SUMS.txt)
@@ -95,7 +101,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag || 'v1.0.2' }}
+      TAG: ${{ inputs.tag || 'v1.0.3' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download and extract build ZIP
@@ -110,4 +116,4 @@ jobs:
           test -s extracted/IPAStore.ipa
           (cd extracted && sha256sum -c SHA256SUMS.txt)
           unzip -t extracted/IPAStore.ipa
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Includes IPAStore artwork and configurable HTTPS OTA client; OTA deployment and on-device installation require verification. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/LICENSE extracted/IPAStore.png extracted/IPAStoreBrand.png extracted/ipastore.json
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Includes IPAStore artwork and the on-device HTTPS installer; no external OTA upload token or server address is needed. Uses the public upstream localhost TLS kit. On-device installation requires verification. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/LICENSE extracted/IPAStore.png extracted/IPAStoreBrand.png extracted/ipastore.json
