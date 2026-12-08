@@ -1,0 +1,25 @@
+name: Import Feather source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import pinned upstream source
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          upstream=2cdc50c712033ab0f5079d02daaf4cf89c2f5a8d
+          git fetch https://github.com/claration/feather.git "$upstream"
+          # Retain original source and license; never import upstream publishing workflows.
+          git checkout "$upstream" -- .
+          git rm -rf --ignore-unmatch .github/workflows
+          git checkout HEAD -- .github/workflows README.md
+          test -f LICENSE
+          test -d Feather.xcodeproj
+          git commit -m "Import Feather upstream source at $upstream"
+          git push origin HEAD:main
