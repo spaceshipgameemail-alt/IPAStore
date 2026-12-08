@@ -43,11 +43,26 @@ final class ZsignHandler {
 		guard let cert = _certificate else {
 			throw SigningFileHandlerError.missingCertifcate
 		}
-
-		let _ = Zsign.sign(
-			appPath: _appUrl.relativePath,
-			provisionPath: Storage.shared.getFile(.provision, from: cert)?.path ?? "",
-			p12Path: Storage.shared.getFile(.certificate, from: cert)?.path ?? "",
+		func failure(_ code: Int, _ message: String) -> NSError {
+			NSError(domain: "IPAStore.Signing", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+		}
+		guard let provision = Storage.shared.getFile(.provision, from: cert),
+			let p12 = Storage.shared.getFile(.certificate, from: cert),
+			FileManager.default.isReadableFile(atPath: provision.path),
+			FileManager.default.isReadableFile(atPath: p12.path) else {
+			throw failure(1, "Signing certificate or provisioning profile is missing. Re-import your authorized certificate pair in Settings.")
+		}
+		guard let profile = CertificateReader(provision).decoded else {
+			throw failure(2, "The provisioning profile could not be read.")
+		}
+		guard profile.ExpirationDate > Date() else {
+			throw failure(3, "The provisioning profile has expired.")
+		}
+		hadError = nil
+		let success = Zsign.sign(
+			appPath: _appUrl.path,
+			provisionPath: provision.path,
+			p12Path: p12.path,
 			p12Password: cert.password ?? "",
 			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
 			removeProvision: !_options.removeProvisioning,
@@ -57,8 +72,19 @@ final class ZsignHandler {
 				}
 			}
 		)
+		guard success, hadError == nil else {
+			throw failure(4, "Zsign could not sign the app. Check that the certificate, password, provisioning profile and app identifier match.")
+		}
+		guard FileManager.default.fileExists(atPath: _appUrl.appendingPathComponent("_CodeSignature/CodeResources").path) else {
+			throw failure(5, "Zsign did not produce a complete signature.")
+		}
+		if !_options.removeProvisioning {
+			guard FileManager.default.fileExists(atPath: _appUrl.appendingPathComponent("embedded.mobileprovision").path) else {
+				throw failure(6, "The signed app is missing its provisioning profile.")
+			}
+		}
 	}
-	
+
 	func adhocSign() async throws {
 		let _ = Zsign.sign(
 			appPath: _appUrl.relativePath,
