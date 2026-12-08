@@ -23,6 +23,8 @@ jobs:
   build:
     runs-on: macos-26-intel
     timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || 'v1.0.1' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +33,7 @@ jobs:
       - name: Prepare IPAStore source
         run: |
           set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -f LICENSE
           test -d Feather.xcodeproj
           python3 scripts/prepare_source.py
@@ -43,7 +46,7 @@ jobs:
       - name: Build unsigned iOS release app
         run: |
           set -o pipefail
-          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/IPAStore" DSTROOT="$RUNNER_TEMP/IPAStore-install" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO FEATHER_PROJECT_VERSION=1.0.1 build 2>&1 | tee build.log
+          xcodebuild -project Feather.xcodeproj -scheme Feather -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/IPAStore" DSTROOT="$RUNNER_TEMP/IPAStore-install" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO FEATHER_PROJECT_VERSION="${TAG#v}" build 2>&1 | tee build.log
       - name: Package and validate IPA
         run: |
           set -euo pipefail
@@ -71,7 +74,7 @@ jobs:
           git diff --binary HEAD > dist/ipastore-source.patch
           cp LICENSE dist/LICENSE
           cp branding/IPAStore.png branding/IPAStoreBrand.png dist/
-          python3 scripts/make_catalog.py dist/IPAStore.ipa --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/v1.0.1" --output dist/ipastore.json
+          python3 scripts/make_catalog.py dist/IPAStore.ipa --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" --output dist/ipastore.json
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
