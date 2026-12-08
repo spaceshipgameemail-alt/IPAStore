@@ -14,7 +14,7 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     env:
       TAG: ${{ inputs.tag }}
       GH_TOKEN: ${{ github.token }}
