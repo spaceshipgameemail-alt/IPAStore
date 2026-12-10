@@ -267,7 +267,7 @@ extension SigningView {
 extension SigningView {
 	private func _start() {
 		guard
-			_selectedCert() != nil || _temporaryOptions.signingOption != .default
+			_selectedCert() != nil
 		else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("No Certificate"),
@@ -277,6 +277,9 @@ extension SigningView {
 			return
 		}
 
+		guard !_isSigning else { return }
+		_temporaryOptions.signingOption = .default
+		_temporaryOptions.removeProvisioning = false
 		let generator = UIImpactFeedbackGenerator(style: .light)
 		generator.impactOccurred()
 		_isSigning = true
