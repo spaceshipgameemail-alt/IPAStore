@@ -52,6 +52,9 @@ final class SigningHandler: NSObject {
 	}
 	
 	func modify() async throws {
+		guard _options.signingOption == .default, appCertificate != nil else {
+			throw NSError(domain: "IPAStore.Signing", code: 10, userInfo: [NSLocalizedDescriptionKey: "Choose Default signing and an authorized certificate."])
+		}
 		guard let movedAppPath = _movedAppPath else {
 			throw SigningFileHandlerError.appNotFound
 		}
@@ -110,24 +113,22 @@ final class SigningHandler: NSObject {
 		let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
 		try await handler.disinject()
 		
-		if
-			_options.signingOption == .default,
-			appCertificate != nil
-		{
-			try await handler.sign()
-//		} else if _options.signingOption == .adhoc {
-//			try await handler.adhocSign()
-		} else if _options.signingOption == .onlyModify {
-			//
-		} else {
-			throw SigningFileHandlerError.missingCertifcate
+		guard _options.signingOption == .default, appCertificate != nil else {
+			throw NSError(domain: "IPAStore.Signing", code: 10, userInfo: [NSLocalizedDescriptionKey: "Choose Default signing and an authorized certificate. Modify-only does not create an installable signature."])
 		}
-		
+		try await handler.sign()
+
 		if let error = handler.hadError {
 			throw error
 		}
 		try await self.move()
-		try await self.addToDatabase()
+		do {
+			try await self.addToDatabase()
+		} catch {
+			let destination = try await _directory()
+			try? _fileManager.removeItem(at: destination)
+			throw error
+		}
 	}
 	
 	func move() async throws {
@@ -151,10 +152,11 @@ final class SigningHandler: NSObject {
 		let app = try await _directory()
 		
 		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
-			return
+			throw SigningFileHandlerError.appNotFound
 		}
+		try ZsignHandler.verifySignedBundle(at: appUrl)
 		
-		await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 			let bundle = Bundle(url: appUrl)
 			
 			Storage.shared.addSigned(
@@ -165,9 +167,12 @@ final class SigningHandler: NSObject {
 				appIdentifier: bundle?.bundleIdentifier,
 				appVersion: bundle?.version,
 				appIcon: bundle?.iconFileName
-			) { _ in
-				Logger.signing.info("[\(self._uuid)] Added to database")
-				continuation.resume()
+			) { error in
+				if let error { continuation.resume(throwing: error) }
+				else {
+					Logger.signing.info("[\(self._uuid)] Added to database")
+					continuation.resume()
+				}
 			}
 		}
 		
