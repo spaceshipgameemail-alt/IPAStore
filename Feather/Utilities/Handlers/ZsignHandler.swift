@@ -65,7 +65,7 @@ final class ZsignHandler {
 			p12Path: p12.path,
 			p12Password: cert.password ?? "",
 			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
-			removeProvision: _options.removeProvisioning,
+			removeProvision: false,
 			completion: { success in
 				if !success {
 					self.hadError = SigningFileHandlerError.signFailed
@@ -75,15 +75,33 @@ final class ZsignHandler {
 		guard success, hadError == nil else {
 			throw failure(4, "Zsign could not sign the app. Check that the certificate, password, provisioning profile and app identifier match.")
 		}
-		guard FileManager.default.fileExists(atPath: _appUrl.appendingPathComponent("_CodeSignature/CodeResources").path) else {
-			throw failure(5, "Zsign did not produce a complete signature.")
-		}
-		if !_options.removeProvisioning {
-			guard FileManager.default.fileExists(atPath: _appUrl.appendingPathComponent("embedded.mobileprovision").path) else {
-				throw failure(6, "The signed app is missing its provisioning profile.")
-			}
+		try Self.verifySignedBundle(at: _appUrl)
+		let embedded = _appUrl.appendingPathComponent("embedded.mobileprovision")
+		guard try Data(contentsOf: embedded) == Data(contentsOf: provision) else {
+			throw failure(7, "The embedded profile does not match the selected provisioning profile.")
 		}
 	}
+
+	// Structural and native executable checks; iOS still decides trust and eligibility.
+	static func verifySignedBundle(at appURL: URL) throws {
+		let fm = FileManager.default
+		func fail(_ message: String) -> NSError {
+			NSError(domain: "IPAStore.Signing", code: 11, userInfo: [NSLocalizedDescriptionKey: message])
+		}
+		guard let executable = Bundle(url: appURL)?.executableURL,
+			fm.isReadableFile(atPath: executable.path),
+			fm.isReadableFile(atPath: appURL.appendingPathComponent("_CodeSignature/CodeResources").path),
+			Zsign.checkSigned(appExecutable: executable.path) else {
+			throw fail("No executable signature found. Re-sign the app before installing.")
+		}
+		let embedded = appURL.appendingPathComponent("embedded.mobileprovision")
+		guard fm.isReadableFile(atPath: embedded.path),
+			let profile = CertificateReader(embedded).decoded,
+			profile.ExpirationDate > Date() else {
+			throw fail("Missing, unreadable or expired embedded provisioning profile. Re-sign with a valid certificate.")
+		}
+	}
+
 
 	func adhocSign() async throws {
 		let _ = Zsign.sign(
