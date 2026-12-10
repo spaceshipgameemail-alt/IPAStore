@@ -106,6 +106,16 @@ struct InstallPreviewView: View {
 	}
 	
 	private func _install() {
+		if !isSharing {
+			do {
+				guard let path = Storage.shared.getAppDirectory(for: app) else { throw SigningFileHandlerError.appNotFound }
+				try ZsignHandler.verifySignedBundle(at: path)
+			} catch {
+				UIAlertController.showAlertWithOk(title: "IPAStore", message: error.localizedDescription)
+				viewModel.status = .broken(error)
+				return
+			}
+		}
 		guard isSharing || app.identifier != Bundle.main.bundleIdentifier! else {
 			UIAlertController.showAlertWithOk(
 				title: .localized("Install"),
