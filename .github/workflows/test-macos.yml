@@ -9,6 +9,7 @@ on:
       - 'Feather.xcconfig'
       - 'scripts/prepare_source.py'
       - 'scripts/brand_assets.py'
+      - 'scripts/fix_zsign_provision.py'
   workflow_dispatch:
     inputs:
       runner:
@@ -33,7 +34,7 @@ jobs:
         run: |
           test -f LICENSE
           test -d Feather.xcodeproj
-          python3 -m py_compile scripts/prepare_source.py scripts/make_catalog.py
+          python3 -m py_compile scripts/prepare_source.py scripts/make_catalog.py scripts/fix_zsign_provision.py
           python3 -m json.tool catalog/sources.json >/dev/null
           python3 scripts/prepare_source.py
   compile:
@@ -53,6 +54,8 @@ jobs:
           test -f LICENSE
       - name: Apply initial IPAStore changes
         run: python3 scripts/prepare_source.py
+      - name: Correct Zsign provisioning retention
+        run: python3 scripts/fix_zsign_provision.py
       - name: Generate IPAStore artwork
         run: |
           python3 -m venv "$RUNNER_TEMP/brand-venv"
