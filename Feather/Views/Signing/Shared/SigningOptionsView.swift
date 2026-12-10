@@ -49,7 +49,7 @@ struct SigningOptionsView: View {
 				.localized("Signing Type"),
 				systemImage: "signature",
 				selection: $options.signingOption,
-				values: Options.SigningOption.allCases
+				values: [Options.SigningOption.default]
 			)
 		}
 		
@@ -123,14 +123,9 @@ struct SigningOptionsView: View {
 				temporaryValue: temporaryOptions?.removeURLScheme
 			)
 			
-			_toggle(
-				.localized("Remove Provisioning"),
-				systemImage: "doc.badge.gearshape",
-				isOn: $options.removeProvisioning,
-				temporaryValue: temporaryOptions?.removeProvisioning
-			)
+			Label("Keep provisioning profile", systemImage: "checkmark.shield")
 		} footer: {
-			Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
+			Text("IPAStore retains the provisioning profile for normal iOS installation.")
 		}
 		
 		Section {
