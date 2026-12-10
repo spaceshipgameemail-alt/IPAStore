@@ -124,6 +124,9 @@ struct LibraryCellView: View {
 	}
 	
 	private var _desc: String {
+		if app.isSigned && !_hasSigningFiles(for: app) {
+			return "Needs re-signing • Missing signing files"
+		}
 		if let version = app.version, let id = app.identifier {
 			return "\(version) • \(id)"
 		} else {
@@ -209,7 +212,13 @@ extension LibraryCellView {
 	@ViewBuilder
 	private func _buttonActions(for app: AppInfoPresentable) -> some View {
 		Group {
-			if let update = updateManager.update(for: app) {
+			if app.isSigned && !_hasSigningFiles(for: app) {
+				Button {
+					selectedSigningAppPresenting = AnyApp(base: app)
+				} label: {
+					FRExpirationPillView(title: .localized("Re-sign"), revoked: false, expiration: nil)
+				}
+			} else if let update = updateManager.update(for: app) {
 				if app.isSigned {
 					Button {
 						_signedUpdateConfirmation = update
@@ -255,6 +264,13 @@ extension LibraryCellView {
 			}
 		}
 		.buttonStyle(.borderless)
+	}
+	
+	private func _hasSigningFiles(for app: AppInfoPresentable) -> Bool {
+		guard let url = Storage.shared.getAppDirectory(for: app) else { return false }
+		let fm = FileManager.default
+		return fm.isReadableFile(atPath: url.appendingPathComponent("embedded.mobileprovision").path)
+			&& fm.isReadableFile(atPath: url.appendingPathComponent("_CodeSignature/CodeResources").path)
 	}
 	
 	private func _startUpdateDownload(_ update: AppUpdate) {
