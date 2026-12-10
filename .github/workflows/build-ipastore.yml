@@ -9,7 +9,7 @@ on:
       tag:
         description: "Draft release tag"
         required: true
-        default: v1.0.7
+        default: v1.0.8
       publish:
         description: "Create a draft release with the unpacked IPA"
         type: boolean
@@ -17,14 +17,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ipastore-release-${{ github.ref }}-${{ inputs.tag || 'v1.0.7' }}
+  group: ipastore-release-${{ github.ref }}-${{ inputs.tag || 'v1.0.8' }}
   cancel-in-progress: false
 jobs:
   build:
     runs-on: macos-26-intel
     timeout-minutes: 45
     env:
-      TAG: ${{ inputs.tag || 'v1.0.7' }}
+      TAG: ${{ inputs.tag || 'v1.0.8' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,7 +105,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.tag || 'v1.0.7' }}
+      TAG: ${{ inputs.tag || 'v1.0.8' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download and extract build ZIP
@@ -120,4 +120,4 @@ jobs:
           test -s extracted/IPAStore.ipa
           (cd extracted && sha256sum -c SHA256SUMS.txt)
           unzip -t extracted/IPAStore.ipa
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Includes IPAStore artwork and the on-device HTTPS installer; no external OTA upload token or server address is needed. Uses the public upstream localhost TLS kit. Includes five bottom tabs (Store, Sources, Library, Certificates, Settings) and the native Zsign provisioning retention fix. On-device signing and installation require verification. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/zsign-provisioning.patch extracted/LICENSE extracted/IPAStore.png extracted/IPAStoreBrand.png extracted/ipastore.json
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "IPAStore $TAG (preview)" --notes "Unsigned preview build based on Feather, GPL-3.0. Includes IPAStore artwork and the on-device HTTPS installer; no external OTA upload token or server address is needed. Uses the public upstream localhost TLS kit. Includes five bottom tabs (Store, Sources, Library, Certificates, Settings) and the native Zsign provisioning retention fix. Checks signing output before saving and installing; on-device signing and installation require verification. Installation requires authorized signing. The source patch and license are included." extracted/IPAStore.ipa extracted/SHA256SUMS.txt extracted/ipastore-source.patch extracted/zsign-provisioning.patch extracted/LICENSE extracted/IPAStore.png extracted/IPAStoreBrand.png extracted/ipastore.json
